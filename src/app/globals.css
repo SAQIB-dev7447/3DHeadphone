@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+:root {
+  --bg-studio: #f5f5f3;
+  --bg-studio-deep: #eaeae6;
+  --bg-dark: #101114;
+  --ink-primary: #111215;
+  --ink-secondary: #5a5d65;
+  --ink-muted: #8c9099;
+  --accent-orange: #f97316;
+  --accent-orange-bright: #ff8533;
+  --hairline: rgba(17, 18, 21, 0.12);
+}
+
+html {
+  scroll-behavior: auto;
+  background-color: var(--bg-studio);
+  color: var(--ink-primary);
+}
+
+body {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  background-color: var(--bg-studio);
+  color: var(--ink-primary);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display), system-ui, sans-serif;
+}
+
+.font-mono-spec {
+  font-family: var(--font-mono), monospace;
+}
+
+/* Subtle studio grain overlay */
+.studio-grain {
+  background-image: radial-gradient(
+    circle at 55% 45%,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(245, 245, 243, 0.96) 45%,
+    rgba(232, 232, 227, 1) 100%
+  );
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-studio);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(17, 18, 21, 0.22);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-orange);
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.animate-pulse-ring {
+  animation: pulse-ring 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
