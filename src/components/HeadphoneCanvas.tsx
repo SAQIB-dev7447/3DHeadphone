@@ -217,177 +217,224 @@ export default function HeadphoneCanvas({
       );
     };
 
-    loader.load(
-      "/models/OIP.glb",
-      (gltf) => {
-        const model = gltf.scene;
+    const FALLBACK_MODEL_BYTES = 58317344;
 
-        // Auto-center and normalize scale
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(modelCenter);
-
-        modelMaxDim = Math.max(size.x, size.y, size.z) || 1;
-        loadedModel = model;
-        applyModelScale(container.clientWidth || window.innerWidth);
-
-        model.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const mesh = child as THREE.Mesh;
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-          }
-        });
-
-        floatGroup.add(model);
-        onLoadProgress(100);
-        onModelReady();
-
-        // Setup responsive GSAP MatchMedia + ScrollTrigger Choreography
-        mm = gsap.matchMedia();
-
-        const buildTimeline = (mode: "mobile" | "tablet" | "desktop") => {
-          const isMob = mode === "mobile";
-          const isDesk = mode === "desktop";
-
-          // Set initial hero pose for this breakpoint
-          gsap.set(scrollGroup.position, {
-            x: isDesk ? 0.45 : 0,
-            y: isMob ? 0.55 : mode === "tablet" ? 0.25 : 0.05,
-            z: 0,
-          });
-          gsap.set(scrollGroup.rotation, {
-            x: 0.14,
-            y: -0.48,
-            z: -0.06,
-          });
-
-          const tl = gsap.timeline({
-            scrollTrigger: {
-              trigger: "#scroll-stage",
-              start: "top top",
-              end: "bottom bottom",
-              scrub: 1.15,
-              invalidateOnRefresh: true,
-            },
-          });
-
-          // Chapter 1 -> Chapter 2 (ANC): Rotate to show outer earcup
-          tl.to(
-            scrollGroup.position,
-            {
-              x: isDesk ? 1.15 : 0,
-              y: isMob ? 0.58 : 0.08,
-              z: isMob ? 0.35 : 0.65,
-              ease: "power2.inOut",
-              duration: 1,
-            },
-            0
-          )
-            .to(
-              scrollGroup.rotation,
-              {
-                x: 0.08,
-                y: 0.85,
-                z: 0.05,
-                ease: "power2.inOut",
-                duration: 1,
-              },
-              0
-            )
-            // Chapter 2 -> Chapter 3 (Memory Foam): Reveal plush inner earpads & headband
-            .to(
-              scrollGroup.position,
-              {
-                x: isDesk ? -1.15 : 0,
-                y: isMob ? 0.55 : -0.05,
-                z: isMob ? 0.45 : 0.8,
-                ease: "power2.inOut",
-                duration: 1,
-              },
-              1
-            )
-            .to(
-              scrollGroup.rotation,
-              {
-                x: 0.32,
-                y: -1.35,
-                z: -0.1,
-                ease: "power2.inOut",
-                duration: 1,
-              },
-              1
-            )
-            // Chapter 3 -> Chapter 4 (Hi-Res Acoustics): Dramatic macro angle
-            .to(
-              scrollGroup.position,
-              {
-                x: isDesk ? 0.95 : 0,
-                y: isMob ? 0.5 : -0.12,
-                z: isMob ? 0.75 : 1.25,
-                ease: "power2.inOut",
-                duration: 1,
-              },
-              2
-            )
-            .to(
-              scrollGroup.rotation,
-              {
-                x: -0.18,
-                y: 2.35,
-                z: 0.14,
-                ease: "power2.inOut",
-                duration: 1,
-              },
-              2
-            )
-            // Chapter 4 -> Chapter 5 (Order / Showcase): Balanced 360 hero pose
-            .to(
-              scrollGroup.position,
-              {
-                x: isDesk ? 0.9 : 0,
-                y: isMob ? 0.52 : 0.05,
-                z: 0.2,
-                ease: "power2.inOut",
-                duration: 1,
-              },
-              3
-            )
-            .to(
-              scrollGroup.rotation,
-              {
-                x: 0.12,
-                y: 5.75,
-                z: -0.04,
-                ease: "power2.inOut",
-                duration: 1,
-              },
-              3
-            );
-        };
-
-        mm.add("(max-width: 767px)", () => {
-          buildTimeline("mobile");
-        });
-        mm.add("(min-width: 768px) and (max-width: 1023px)", () => {
-          buildTimeline("tablet");
-        });
-        mm.add("(min-width: 1024px)", () => {
-          buildTimeline("desktop");
-        });
-      },
-      (xhr) => {
-        if (xhr.total > 0) {
-          const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
-          onLoadProgress(pct);
+    const loadModelWithProgress = async () => {
+      try {
+        const res = await fetch("/models/OIP.glb");
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
         }
-      },
-      (err) => {
-        console.error("GLB load error:", err);
+
+        const contentLengthHeader = res.headers.get("Content-Length");
+        const totalBytes = contentLengthHeader
+          ? parseInt(contentLengthHeader, 10)
+          : FALLBACK_MODEL_BYTES;
+
+        let buffer: ArrayBuffer;
+
+        if (res.body) {
+          const reader = res.body.getReader();
+          const chunks: Uint8Array[] = [];
+          let received = 0;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              chunks.push(value);
+              received += value.byteLength;
+              const pct = Math.min(92, Math.round((received / totalBytes) * 92));
+              onLoadProgress(pct);
+            }
+          }
+
+          const merged = new Uint8Array(received);
+          let offset = 0;
+          for (const chunk of chunks) {
+            merged.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          buffer = merged.buffer;
+        } else {
+          buffer = await res.arrayBuffer();
+        }
+
+        onLoadProgress(95);
+
+        loader.parse(
+          buffer,
+          "",
+          (gltf) => {
+            const model = gltf.scene;
+
+            // Auto-center and normalize scale
+            const box = new THREE.Box3().setFromObject(model);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            box.getCenter(modelCenter);
+
+            modelMaxDim = Math.max(size.x, size.y, size.z) || 1;
+            loadedModel = model;
+            applyModelScale(container.clientWidth || window.innerWidth);
+
+            model.traverse((child) => {
+              if ((child as THREE.Mesh).isMesh) {
+                const mesh = child as THREE.Mesh;
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+              }
+            });
+
+            floatGroup.add(model);
+            onLoadProgress(100);
+            onModelReady();
+
+            // Setup responsive GSAP MatchMedia + ScrollTrigger Choreography
+            mm = gsap.matchMedia();
+
+            const buildTimeline = (mode: "mobile" | "tablet" | "desktop") => {
+              const isMob = mode === "mobile";
+              const isDesk = mode === "desktop";
+
+              // Set initial hero pose for this breakpoint
+              gsap.set(scrollGroup.position, {
+                x: isDesk ? 0.45 : 0,
+                y: isMob ? 0.55 : mode === "tablet" ? 0.25 : 0.05,
+                z: 0,
+              });
+              gsap.set(scrollGroup.rotation, {
+                x: 0.14,
+                y: -0.48,
+                z: -0.06,
+              });
+
+              const tl = gsap.timeline({
+                scrollTrigger: {
+                  trigger: "#scroll-stage",
+                  start: "top top",
+                  end: "bottom bottom",
+                  scrub: 1.15,
+                  invalidateOnRefresh: true,
+                },
+              });
+
+              // Chapter 1 -> Chapter 2 (ANC): Rotate to show outer earcup
+              tl.to(
+                scrollGroup.position,
+                {
+                  x: isDesk ? 1.15 : 0,
+                  y: isMob ? 0.58 : 0.08,
+                  z: isMob ? 0.35 : 0.65,
+                  ease: "power2.inOut",
+                  duration: 1,
+                },
+                0
+              )
+                .to(
+                  scrollGroup.rotation,
+                  {
+                    x: 0.08,
+                    y: 0.85,
+                    z: 0.05,
+                    ease: "power2.inOut",
+                    duration: 1,
+                  },
+                  0
+                )
+                // Chapter 2 -> Chapter 3 (Memory Foam): Reveal plush inner earpads & headband
+                .to(
+                  scrollGroup.position,
+                  {
+                    x: isDesk ? -1.15 : 0,
+                    y: isMob ? 0.55 : -0.05,
+                    z: isMob ? 0.45 : 0.8,
+                    ease: "power2.inOut",
+                    duration: 1,
+                  },
+                  1
+                )
+                .to(
+                  scrollGroup.rotation,
+                  {
+                    x: 0.32,
+                    y: -1.35,
+                    z: -0.1,
+                    ease: "power2.inOut",
+                    duration: 1,
+                  },
+                  1
+                )
+                // Chapter 3 -> Chapter 4 (Hi-Res Acoustics): Dramatic macro angle
+                .to(
+                  scrollGroup.position,
+                  {
+                    x: isDesk ? 0.95 : 0,
+                    y: isMob ? 0.5 : -0.12,
+                    z: isMob ? 0.75 : 1.25,
+                    ease: "power2.inOut",
+                    duration: 1,
+                  },
+                  2
+                )
+                .to(
+                  scrollGroup.rotation,
+                  {
+                    x: -0.18,
+                    y: 2.35,
+                    z: 0.14,
+                    ease: "power2.inOut",
+                    duration: 1,
+                  },
+                  2
+                )
+                // Chapter 4 -> Chapter 5 (Order / Showcase): Balanced 360 hero pose
+                .to(
+                  scrollGroup.position,
+                  {
+                    x: isDesk ? 0.9 : 0,
+                    y: isMob ? 0.52 : 0.05,
+                    z: 0.2,
+                    ease: "power2.inOut",
+                    duration: 1,
+                  },
+                  3
+                )
+                .to(
+                  scrollGroup.rotation,
+                  {
+                    x: 0.12,
+                    y: 5.75,
+                    z: -0.04,
+                    ease: "power2.inOut",
+                    duration: 1,
+                  },
+                  3
+                );
+            };
+
+            mm.add("(max-width: 767px)", () => {
+              buildTimeline("mobile");
+            });
+            mm.add("(min-width: 768px) and (max-width: 1023px)", () => {
+              buildTimeline("tablet");
+            });
+            mm.add("(min-width: 1024px)", () => {
+              buildTimeline("desktop");
+            });
+          },
+          (err) => {
+            console.error("GLB parse error:", err);
+            onLoadError("Failed to parse 3D model (/models/OIP.glb).");
+          }
+        );
+      } catch (err) {
+        console.error("GLB fetch error:", err);
         onLoadError("Failed to load 3D model (/models/OIP.glb).");
       }
-    );
+    };
+
+    loadModelWithProgress();
 
     // Subtle pointer parallax
     const mouse = { x: 0, y: 0, targetX: 0, targetY: 0 };
