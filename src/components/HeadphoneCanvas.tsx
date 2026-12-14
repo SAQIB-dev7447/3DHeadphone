@@ -217,7 +217,7 @@ export default function HeadphoneCanvas({
       );
     };
 
-    const FALLBACK_MODEL_BYTES = 58317344;
+    const FALLBACK_MODEL_BYTES = 1348828;
 
     const loadModelWithProgress = async () => {
       try {

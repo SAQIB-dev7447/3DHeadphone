@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Lenis from "lenis";
 import {
   ArrowDown,
   ArrowRight,
@@ -45,6 +46,7 @@ export default function HomePage() {
   const [perfModalOpen, setPerfModalOpen] = useState(false);
 
   const pageRef = useRef<HTMLDivElement | null>(null);
+  const lenisRef = useRef<Lenis | null>(null);
 
   const handleLoadProgress = useCallback((pct: number) => {
     setLoadProgress(pct);
@@ -60,10 +62,48 @@ export default function HomePage() {
 
   const scrollToSection = useCallback((id: string) => {
     const el = document.getElementById(id);
-    if (el) {
+    if (!el) return;
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(el, { duration: 1.2 });
+    } else {
       el.scrollIntoView({ behavior: "smooth" });
     }
   }, []);
+
+  // Initialize Lenis smooth scrolling synced with GSAP ScrollTrigger
+  useEffect(() => {
+    const lenis = new Lenis({
+      duration: 1.15,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+      touchMultiplier: 1.4,
+    });
+    lenisRef.current = lenis;
+
+    lenis.on("scroll", ScrollTrigger.update);
+
+    const tick = (time: number) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
+
+    return () => {
+      gsap.ticker.remove(tick);
+      lenis.destroy();
+      lenisRef.current = null;
+    };
+  }, []);
+
+  // Pause Lenis when 360° orbit or modals are open
+  useEffect(() => {
+    if (!lenisRef.current) return;
+    if (orbitEnabled || drawerOpen || perfModalOpen) {
+      lenisRef.current.stop();
+    } else {
+      lenisRef.current.start();
+    }
+  }, [orbitEnabled, drawerOpen, perfModalOpen]);
 
   // GSAP ScrollTrigger for active chapter tracking & text reveals
   useEffect(() => {

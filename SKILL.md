@@ -17,6 +17,7 @@ Install the following packages in a Next.js App Router + TypeScript + Tailwind C
 {
   "dependencies": {
     "gsap": "^3.12.7",
+    "lenis": "^1.3.1",
     "lucide-react": "^0.475.0",
     "next": "^15.2.3",
     "react": "^19.0.0",
@@ -82,9 +83,15 @@ Real-world materials (brushed aluminum, anodized metal, leather, glass) look fla
    - Colored accent `PointLight` (e.g. `#f97316` Signal Orange) for dramatic rim highlights
    - Ground contact shadow catcher: `PlaneGeometry(18, 18)` with `ShadowMaterial({ opacity: 0.09 })` at `y = -1.75`
 
-### C. Loading `.glb` Models Safely
-- Use `GLTFLoader` with `DRACOLoader` configured (`https://www.gstatic.com/draco/versioned/decoders/1.5.7/`) so both compressed and uncompressed `.glb` files load without failure.
-- Track `(xhr.loaded / xhr.total) * 100` to drive a sleek preloader overlay (essential for large 20MB–60MB+ `.glb` assets).
+### C. Optimizing & Loading `.glb` Models Safely
+- **Compress Large `.glb` Files First**: Always optimize large `.glb` assets with Draco geometry compression and WebP textures before shipping:
+  ```bash
+  npx @gltf-transform/cli optimize public/models/product.glb public/models/product.opt.glb --compress draco --texture-compress webp --texture-size 1024
+  ```
+  *(This typically shrinks 50+ MB models down to ~1–3 MB for instant mobile loading.)*
+- **Preload in `<head>`**: Add `<link rel="preload" href="/models/product.glb" as="fetch" crossOrigin="anonymous" />` in `layout.tsx`.
+- **Reliable Progress Bar on CDNs (Vercel/Cloudflare)**: Compressed CDNs often omit `Content-Length` (`xhr.total === 0` in `GLTFLoader.load`). Instead, fetch with `ReadableStream` (`response.body.getReader()`) and a known byte-size fallback (`0% → 92%` download, `95%` parse, `100%` ready), then call `loader.parse(buffer, "", ...)`.
+- Configure `DRACOLoader` (`https://www.gstatic.com/draco/versioned/decoders/1.5.7/`) on `GLTFLoader`.
 - **Auto-Center & Normalize Scale**: Never assume a `.glb` model's native origin or unit scale. Compute `THREE.Box3().setFromObject(model)`:
   ```ts
   const box = new THREE.Box3().setFromObject(model);
@@ -128,7 +135,10 @@ Always use **`gsap.matchMedia()`** + **`invalidateOnRefresh: true`** + dynamic r
      - `targetSize = 2.75`, `fov = 36°`, `z = 6.2`
 2. **Update Scale & Camera on Resize**:
    - In `handleResize`, update `camera.fov`, `camera.position.z`, `camera.aspect`, `renderer.setSize(w, h)`, call `applyModelScale(w)`, and call `ScrollTrigger.refresh()`.
-3. **Interactive 360° Free Orbit Mode**:
+3. **Lenis Smooth Scroll Synced with GSAP**:
+   - Initialize `Lenis` in `page.tsx`, wire `lenis.on("scroll", ScrollTrigger.update)`, and drive `lenis.raf(time * 1000)` inside `gsap.ticker.add(...)` with `gsap.ticker.lagSmoothing(0)` so scroll scrubbing is silky-smooth on both desktop and mobile.
+   - Call `lenis.stop()` when `360° Orbit` or modals/drawers are open, and `lenis.start()` when closed.
+4. **Interactive 360° Free Orbit Mode**:
    - Include an `OrbitControls` toggle (`360° Orbit` / `Exit 360°`).
    - When `orbitEnabled` is `false`: set `pointer-events-none` on the canvas container so page scrolling works seamlessly.
    - When `orbitEnabled` is `true`: set `pointer-events-auto touch-none` on the canvas container so touch-drag rotates the 3D model without scrolling the page, and pause idle float/parallax.
